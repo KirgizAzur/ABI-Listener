@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ABI Sound Listener — распознавание звуков предметов</title>
+<meta name="description" content="Распознавание звуков предметов Arena Breakout: Infinite. Локальный захват только игры или системный звук через браузер.">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/static/fonts/PressStart2P-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/static/css/app.css?v={{ version }}">
+</head>
+<body>
+<div class="bg-grid" aria-hidden="true"></div>
+<div class="scanlines" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">ABI<span>▮</span></div>
+    <div class="brand-text">
+      <h1>SOUND LISTENER</h1>
+      <p>Arena Breakout: Infinite · звуки предметов</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="chip" id="modeChip">ЗАГРУЗКА</span>
+    <button class="icon-btn" id="settingsBtn" type="button" title="Настройки" aria-label="Настройки">⚙</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="col-main">
+
+    <section class="panel source-panel">
+      <div class="panel-title"><span class="num">01</span> ИСТОЧНИК ЗВУКА <span class="panel-line"></span></div>
+      <div class="tabs" id="sourceTabs" role="tablist">
+        <button class="tab" data-source="local" id="tabLocal" type="button" role="tab">
+          <span class="tab-icon">🎯</span>
+          <span><b>ТОЛЬКО ИГРА</b><small>WASAPI Process Loopback</small></span>
+        </button>
+        <button class="tab" data-source="browser" id="tabBrowser" type="button" role="tab">
+          <span class="tab-icon">🖥</span>
+          <span><b>БРАУЗЕР</b><small>системный звук / окно</small></span>
+        </button>
+      </div>
+
+      <div class="source-body" id="localPane">
+        <div class="source-grid">
+          <label class="field">
+            <span>Процесс игры</span>
+            <div class="select-row">
+              <select id="processSelect" aria-label="Процесс игры"></select>
+              <button id="refreshProcesses" class="mini-btn" type="button" title="Обновить список">⟳</button>
+            </div>
+          </label>
+          <div class="source-buttons">
+            <button id="localStartBtn" class="btn primary" type="button">НАЧАТЬ СЛУШАТЬ</button>
+            <button id="localStopBtn" class="btn danger hidden" type="button">ОСТАНОВИТЬ</button>
+          </div>
+        </div>
+        <p class="hint" id="localHint">
+          Захват идёт напрямую из выбранного процесса: Discord, браузер и вся остальная Windows-тишина
+          в распознавание не попадают. Аудио остаётся на этом компьютере.
+        </p>
+      </div>
+
+      <div class="source-body hidden" id="browserPane">
+        <ol class="steps">
+          <li>Нажмите «Включить захват» и выберите <b>весь экран</b> или <b>вкладку игры</b>.</li>
+          <li>Обязательно включите галочку <b>«Поделиться системным звуком»</b> / «Поделиться звуком».</li>
+          <li>Звук пойдёт на сервер для распознавания. Для захвата только игры используйте локальный режим.</li>
+        </ol>
+        <div class="source-buttons">
+          <button id="browserStartBtn" class="btn primary" type="button">ВКЛЮЧИТЬ ЗАХВАТ</button>
+          <button id="browserStopBtn" class="btn danger hidden" type="button">ОСТАНОВИТЬ</button>
+        </div>
+        <p class="hint" id="browserHint">
+          Chrome/Edge не умеют захватывать звук конкретного процесса — только весь системный микс или вкладку.
+          Поэтому «только игра» работает в локальном режиме.
+        </p>
+      </div>
+    </section>
+
+    <section class="panel live-panel" id="livePanel">
+      <div class="panel-title">
+        <span class="num">02</span> РАСПОЗНАВАНИЕ
+        <span class="badge" id="liveBadge">ОЖИДАНИЕ</span>
+        <span class="panel-line"></span>
+        <span class="live-meta" id="liveMeta"></span>
+      </div>
+
+      <div class="verdict" id="verdict">
+        <div class="verdict-idle" id="verdictIdle">
+          <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <p>Слушаю звуки предметов...</p>
+          <small>Поднесите предмет к торговцу или откройте контейнер</small>
+        </div>
+      </div>
+
+      <div class="meter-wrap">
+        <canvas id="spectrum" height="72"></canvas>
+        <div class="meter-footer">
+          <span id="levelText">-120 dB</span>
+          <span id="meterInfo">—</span>
+        </div>
+      </div>
+
+      <div class="history-wrap">
+        <div class="history-head">
+          <span>ИСТОРИЯ</span>
+          <button id="clearHistory" class="link-btn" type="button">ОЧИСТИТЬ</button>
+        </div>
+        <div class="history" id="history"><div class="empty">Пока пусто</div></div>
+      </div>
+    </section>
+
+    <section class="panel upload-panel">
+      <div class="panel-title"><span class="num">03</span> ПРОВЕРИТЬ ЗАПИСЬ <span class="panel-line"></span></div>
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Загрузить аудиофайл">
+        <input type="file" id="fileInput" accept="audio/*,.wav,.ogg,.mp3,.flac,.m4a" hidden>
+        <div class="drop-icon">⇪</div>
+        <p>Перетащите сюда WAV / OGG / MP3</p>
+        <small>или нажмите, чтобы выбрать файл · до 32 МБ</small>
+      </div>
+      <div class="upload-result" id="uploadResult"></div>
+    </section>
+  </section>
+
+  <aside class="col-side">
+    <section class="panel catalog-panel">
+      <div class="panel-title">
+        <span class="num">04</span> КАТАЛОГ
+        <span class="count" id="catalogCount">—</span>
+        <span class="panel-line"></span>
+      </div>
+      <div class="search">
+        <span class="search-icon">⌕</span>
+        <input id="catalogSearch" type="search" placeholder="Поиск: ID, предмет, материал..." autocomplete="off">
+      </div>
+      <div class="catalog-list" id="catalogList">
+        <div class="loading">Загрузка каталога...</div>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<footer class="footer">
+  <span>ABI LISTENER <b id="versionText">v{{ version }}</b></span>
+  <span id="privacyNote">Локальный режим: звук не покидает компьютер</span>
+  <span>Не читает память игры · только слушает звук</span>
+</footer>
+
+<!-- items modal -->
+<div class="modal hidden" id="itemsModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-card">
+    <button class="modal-close" id="itemsClose" type="button" aria-label="Закрыть">×</button>
+    <div class="modal-head">
+      <span class="id-badge" id="modalId">ID —</span>
+      <div>
+        <h3 id="modalTitle">—</h3>
+        <p id="modalSub">—</p>
+      </div>
+      <div class="modal-preview" id="modalPreview"></div>
+    </div>
+    <div class="items-groups" id="modalItems"></div>
+  </div>
+</div>
+
+<!-- settings modal -->
+<div class="modal hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal-card settings-card">
+    <button class="modal-close" id="settingsClose" type="button" aria-label="Закрыть">×</button>
+    <div class="modal-head">
+      <span class="id-badge">CFG</span>
+      <div><h3 id="settingsTitle">НАСТРОЙКИ</h3><p>Чувствительность, громкость и диагностика</p></div>
+    </div>
+    <div class="settings-body">
+      <div class="setting-block">
+        <div class="setting-label">ЧУВСТВИТЕЛЬНОСТЬ</div>
+        <div class="sensitivity-options" id="sensitivityOptions"></div>
+      </div>
+      <div class="setting-block">
+        <div class="setting-label">ГРОМКОСТЬ ПРЕВЬЮ <span id="volumeLabel">70%</span></div>
+        <input type="range" id="volumeSlider" min="0" max="1" step="0.05" value="0.7">
+      </div>
+      <div class="setting-block">
+        <div class="setting-label">ДИАГНОСТИКА</div>
+        <div class="diag" id="diag">—</div>
+      </div>
+      <p class="settings-note">
+        «Только игра» использует WASAPI Process Loopback и не требует виртуальных кабелей.
+        Браузерный режим нужен для удалённого сайта: он слышит весь системный микс.
+      </p>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+window.__ABI_BOOT__ = {{ boot|tojson }};
+</script>
+<script src="/static/js/app.js?v={{ version }}"></script>
+</body>
+</html>

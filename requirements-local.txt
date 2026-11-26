@@ -1,0 +1,4 @@
+# Windows-only: per-process WASAPI capture for the "game only" mode.
+# On Linux the app uses the browser capture source instead.
+proc-tap==1.1.1
+psutil>=5.9
